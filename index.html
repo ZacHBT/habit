@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>每日任務控制台</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        :root {
+            --panel-bg: #0a0c10;
+            --accent-cyan: #22d3ee;
+            --accent-indigo: #818cf8;
+            --font-main: "Inter", "Noto Sans TC", system-ui, sans-serif;
+        }
+
+        body {
+            background-color: var(--panel-bg);
+            background-image: 
+                radial-gradient(circle at 50% 50%, #1a1f26 0%, #0a0c10 100%);
+            color: #f1f5f9;
+            font-family: var(--font-main);
+            min-height: 100vh;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* 限制按鈕尺寸 */
+        .btn-slot {
+            max-width: 180px;
+            width: 100%;
+            margin: 0 auto;
+        }
+
+        /* 基礎按鈕物理結構 */
+        .metal-btn {
+            position: relative;
+            aspect-ratio: 1/1;
+            border-radius: 36px;
+            cursor: pointer;
+            transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 1.2rem;
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            overflow: hidden;
+        }
+
+        /* 方案 A (鈷藍系) */
+        .scheme-a:not(.done) {
+            background: linear-gradient(145deg, #1e3a8a, #172554);
+            box-shadow: 
+                16px 16px 32px #05070a, 
+                -8px -8px 20px rgba(59, 130, 246, 0.3),
+                inset 1px 1px 2px rgba(255, 255, 255, 0.2);
+        }
+        .scheme-a:not(.done) .led-bar { background: var(--accent-cyan); box-shadow: 0 0 12px var(--accent-cyan); }
+
+        /* 方案 B (鈦銀系) */
+        .scheme-b:not(.done) {
+            background: linear-gradient(145deg, #475569, #1e293b);
+            box-shadow: 
+                16px 16px 32px #05070a, 
+                -8px -8px 20px rgba(255, 255, 255, 0.05),
+                inset 1px 1px 2px rgba(255, 255, 255, 0.2);
+        }
+        .scheme-b:not(.done) .led-bar { background: var(--accent-indigo); box-shadow: 0 0 12px var(--accent-indigo); }
+
+        /* 完成狀態：深陷蝕刻 (物理消去感) */
+        .metal-btn.done {
+            background: #0d1014;
+            transform: translateY(8px) scale(0.96);
+            border: 1px solid rgba(0, 0, 0, 0.5);
+            box-shadow: 
+                inset 14px 14px 28px #040507, 
+                inset -4px -4px 12px rgba(255, 255, 255, 0.02);
+        }
+
+        /* 超巨型文字 */
+        .task-title {
+            font-size: clamp(1.8rem, 6vw, 2.5rem);
+            line-height: 1.05;
+            font-weight: 900;
+            text-align: center;
+            letter-spacing: -0.05em;
+            word-break: break-all;
+            transition: all 0.3s ease;
+        }
+
+        /* 待命狀態文字：亮白 */
+        .metal-btn:not(.done) .task-title {
+            color: #ffffff;
+            text-shadow: 0 4px 12px rgba(0,0,0,0.6);
+        }
+
+        /* 完成狀態文字：清晰蝕刻 */
+        .metal-btn.done .task-title {
+            color: #64748b; /* 提高明度的蝕刻色，確保清晰 */
+            text-shadow: 
+                -1px -1px 0px rgba(0,0,0,0.9), 
+                1px 1px 0px rgba(255,255,255,0.05);
+            opacity: 1;
+        }
+
+        /* 進度儀表盤樣式 */
+        .progress-gauge {
+            position: relative;
+            background: #000;
+            border: 4px solid #1a1f26;
+            border-radius: 20px;
+            padding: 15px 25px;
+            box-shadow: inset 0 2px 10px rgba(0,0,0,0.8), 0 5px 15px rgba(0,0,0,0.5);
+            display: flex;
+            align-items: center;
+            gap: 20px;
+        }
+
+        .progress-bar-container {
+            flex-grow: 1;
+            height: 12px;
+            background: #111;
+            border-radius: 6px;
+            overflow: hidden;
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #1e3a8a, #22d3ee);
+            box-shadow: 0 0 15px rgba(34, 211, 238, 0.5);
+            transition: width 0.8s cubic-bezier(0.34, 1.56, 0.64, 1);
+            width: 0%;
+        }
+
+        .progress-percent-text {
+            font-family: "Courier New", Courier, monospace;
+            font-size: 2.5rem;
+            font-weight: 900;
+            color: var(--accent-cyan);
+            text-shadow: 0 0 10px var(--accent-cyan);
+            min-width: 100px;
+            text-align: right;
+            font-style: italic;
+        }
+
+        /* 指示燈座 */
+        .led-socket {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            width: 35px;
+            height: 5px;
+            background: rgba(0,0,0,0.6);
+            border-radius: 2px;
+            overflow: hidden;
+        }
+
+        .led-bar {
+            width: 100%;
+            height: 100%;
+            background: #111;
+            transition: all 0.4s ease;
+        }
+
+        /* 裝飾拉絲紋 */
+        .metal-btn::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            background-image: repeating-linear-gradient(90deg, rgba(255,255,255,0.02) 0px, rgba(255,255,255,0.02) 1px, transparent 2px);
+            pointer-events: none;
+            opacity: 0.3;
+        }
+
+        ::-webkit-scrollbar { width: 0px; }
+    </style>
+</head>
+<body class="flex flex-col items-center py-10 px-6">
+
+    <div class="max-w-md w-full">
+        <!-- 頂部標題區 -->
+        <header class="mb-8 px-2">
+            <h1 class="text-[11px] font-black tracking-[0.6em] text-slate-600 uppercase mb-2">每日瑣事控制中心</h1>
+            <div class="flex justify-between items-baseline">
+                <div id="date-display" class="text-xl font-black text-slate-100 italic tracking-tighter">系統就緒</div>
+                <div class="text-[10px] font-bold text-slate-700 tracking-widest uppercase">任務達成率</div>
+            </div>
+        </header>
+
+        <!-- 凸顯的進度儀表 -->
+        <section class="mb-14">
+            <div class="progress-gauge">
+                <div class="progress-bar-container">
+                    <div id="progress-fill" class="progress-fill"></div>
+                </div>
+                <div id="progress-percent" class="progress-percent-text">0%</div>
+            </div>
+        </section>
+
+        <!-- 任務按鈕網格 -->
+        <main id="btn-grid" class="grid grid-cols-2 gap-10">
+            <!-- 由渲染函數動態注入 -->
+        </main>
+
+        <!-- 配置底欄 -->
+        <footer class="mt-20 flex flex-col items-center">
+            <button onclick="openConfig()" class="bg-slate-900/30 hover:bg-slate-900/60 border border-white/5 px-10 py-4 rounded-2xl transition-all shadow-xl group">
+                <span class="text-[11px] font-black tracking-[0.4em] text-slate-600 group-hover:text-cyan-400">
+                    ⚙️ 設定控制面板
+                </span>
+            </button>
+        </footer>
+    </div>
+
+    <!-- 配置彈窗 -->
+    <div id="config-modal" class="fixed inset-0 bg-slate-950/98 backdrop-blur-xl hidden flex items-center justify-center z-50 p-6">
+        <div class="bg-[#1e293b] w-full max-w-sm rounded-[2.5rem] p-8 border border-white/10 shadow-2xl">
+            <h2 class="text-xs font-black mb-8 text-cyan-500 tracking-widest uppercase italic border-b border-white/5 pb-4">任務配置清單</h2>
+            
+            <div id="config-list" class="space-y-2 mb-8 max-h-64 overflow-y-auto pr-2"></div>
+            
+            <div class="flex gap-2 mb-8">
+                <input type="text" id="task-input" placeholder="新事項名稱..." class="flex-1 bg-black/40 border border-white/10 rounded-xl px-5 py-4 outline-none focus:border-cyan-500 text-white font-bold text-lg">
+                <button onclick="addTask()" class="bg-cyan-600 hover:bg-cyan-500 text-black font-black px-6 rounded-xl transition-all text-2xl">+</button>
+            </div>
+            
+            <button onclick="closeConfig()" class="w-full py-4 bg-white/5 hover:bg-white/10 rounded-xl font-bold text-[10px] uppercase tracking-widest text-slate-500">關閉面板</button>
+        </div>
+    </div>
+
+    <script>
+        let chores = JSON.parse(localStorage.getItem('matte_metal_pro_chores')) || [
+            { id: 1, name: '吃益生菌', done: false },
+            { id: 2, name: '服用藥物', done: false },
+            { id: 3, name: '核心伸展', done: false },
+            { id: 4, name: '喝水', done: false }
+        ];
+
+        function checkDailyReset() {
+            const today = new Date().toDateString();
+            const lastDate = localStorage.getItem('matte_metal_pro_last_date');
+            if (lastDate !== today) {
+                chores = chores.map(c => ({ ...c, done: false }));
+                localStorage.setItem('matte_metal_pro_last_date', today);
+                save();
+            }
+            const now = new Date();
+            const dateStr = now.toLocaleDateString('zh-TW', { month: '2-digit', day: '2-digit', weekday: 'short' });
+            document.getElementById('date-display').innerText = dateStr.toUpperCase().replace(/\//g, ' . ');
+        }
+
+        function save() {
+            localStorage.setItem('matte_metal_pro_chores', JSON.stringify(chores));
+            render();
+        }
+
+        function toggle(id) {
+            const chore = chores.find(c => c.id === id);
+            if (chore) {
+                chore.done = !chore.done;
+                if (window.navigator.vibrate) window.navigator.vibrate(chore.done ? [15, 10] : 10);
+                
+                if (chore.done && chores.length > 0 && chores.every(c => c.done)) {
+                    confetti({ 
+                        particleCount: 200, spread: 80, origin: { y: 0.7 },
+                        colors: ['#22d3ee', '#818cf8', '#ffffff']
+                    });
+                }
+                save();
+            }
+        }
+
+        function render() {
+            const grid = document.getElementById('btn-grid');
+            grid.innerHTML = '';
+
+            if (chores.length === 0) {
+                grid.innerHTML = '<div class="col-span-full py-20 text-center text-slate-800 font-black uppercase tracking-widest text-xs italic">等待指令輸入 / 尚未配置</div>';
+            } else {
+                chores.forEach((c, index) => {
+                    const slot = document.createElement('div');
+                    slot.className = 'btn-slot';
+                    
+                    // 棋盤格配色計算
+                    const row = Math.floor(index / 2);
+                    const col = index % 2;
+                    const schemeClass = (row + col) % 2 === 0 ? 'scheme-a' : 'scheme-b';
+                    
+                    const btn = document.createElement('div');
+                    btn.className = `metal-btn ${schemeClass} ${c.done ? 'done' : ''}`;
+                    btn.onclick = () => toggle(c.id);
+                    
+                    btn.innerHTML = `
+                        <div class="led-socket">
+                            <div class="led-bar"></div>
+                        </div>
+                        <div class="task-title">${c.name}</div>
+                        <div class="absolute bottom-4 text-[7px] font-mono tracking-[0.2em] text-slate-700 opacity-20 uppercase">機件編號-0${index + 1}</div>
+                    `;
+                    slot.appendChild(btn);
+                    grid.appendChild(slot);
+                });
+            }
+
+            // 更新儀表板進度
+            const doneCount = chores.filter(c => c.done).length;
+            const progress = chores.length ? Math.round((doneCount / chores.length) * 100) : 0;
+            
+            const fill = document.getElementById('progress-fill');
+            const percent = document.getElementById('progress-percent');
+            
+            fill.style.width = `${progress}%`;
+            percent.innerText = `${progress}%`;
+            
+            // 根據進度調整數值顏色
+            if (progress === 100) {
+                percent.style.color = '#22d3ee';
+                percent.style.textShadow = '0 0 15px #22d3ee';
+            } else {
+                percent.style.color = 'var(--accent-cyan)';
+                percent.style.textShadow = '0 0 10px var(--accent-cyan)';
+            }
+        }
+
+        // 配置管理功能
+        function openConfig() {
+            document.getElementById('config-modal').classList.remove('hidden');
+            const list = document.getElementById('config-list');
+            list.innerHTML = '';
+            chores.forEach(c => {
+                const item = document.createElement('div');
+                item.className = 'flex items-center justify-between bg-black/40 p-4 rounded-2xl border border-white/5';
+                item.innerHTML = `<span class="font-bold text-slate-300 text-sm">${c.name}</span><button onclick="removeTask(${c.id})" class="text-rose-900 hover:text-rose-500 font-black text-[10px] uppercase tracking-widest px-2">移除</button>`;
+                list.appendChild(item);
+            });
+        }
+
+        function closeConfig() { document.getElementById('config-modal').classList.add('hidden'); }
+
+        function addTask() {
+            const input = document.getElementById('task-input');
+            if (input.value.trim()) {
+                chores.push({ id: Date.now(), name: input.value.trim(), done: false });
+                input.value = '';
+                save();
+                openConfig();
+            }
+        }
+
+        function removeTask(id) {
+            chores = chores.filter(c => c.id !== id);
+            save();
+            openConfig();
+        }
+
+        setInterval(checkDailyReset, 60000);
+        checkDailyReset();
+        render();
+    </script>
+</body>
+</html>
